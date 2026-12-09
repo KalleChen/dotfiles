@@ -1,3 +1,5 @@
+tap "rednafi/rexdiff", "https://github.com/rednafi/rexdiff", trusted: true
+tap "stablyai/orca"
 # Per-project, per-directory shell environments
 brew "autoenv"
 # Clone of cat(1) with syntax highlighting and Git integration
@@ -82,6 +84,7 @@ cask "crossover"
 cask "discord"
 # App to build and share containerised applications and microservices
 cask "docker-desktop"
+# Meslo LG patched with Nerd Fonts developer icons
 cask "font-meslo-lg-nerd-font"
 # Set of tools to manage resources and applications hosted on Google Cloud
 cask "gcloud-cli"
@@ -97,6 +100,12 @@ cask "mitmproxy"
 cask "ngrok"
 # Personal AI assistant
 cask "openclaw"
+# IDE for orchestrating AI coding agents across terminals and worktrees
+cask "stablyai/orca/orca", trusted: true
+# Terminal multiplexer with persistent sessions
+cask "rex-app"
+# Review the changes of a coding agent in Rex
+cask "rednafi/rexdiff/rexdiff"
 # Team communication and collaboration software
 cask "slack"
 # Music streaming service

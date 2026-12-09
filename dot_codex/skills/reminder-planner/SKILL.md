@@ -21,6 +21,7 @@ Route from the user's intent. A request may use more than one workflow; inspect 
 - Explicitly invoking `$reminder-planner` with a request to create, update, organize, move, synchronize, or build a roadmap authorizes those actions within the requested scope and canonical lists without a separate preview or confirmation. A request to inspect, review, explain, or plan without changing Reminders stays read-only; an implicit invocation never authorizes mutation.
 - Completing or deleting reminders; creating, renaming, or deleting lists; and adding, moving, or reinterpreting a real deadline always require an exact preview and explicit approval immediately before the mutation.
 - Check existing lists and tasks for duplicates before writing anything. After every write, read back the affected items and report discrepancies.
+- For linked tickets, read each source before creating or renaming a reminder. Derive a detailed title from the source's actual ticket or bug title, including its issue ID and primary outcome when available. Do not use generic titles such as “處理 Notion ticket” or “處理 Slack ticket thread”.
 
 ## Shared conventions
 
@@ -68,7 +69,7 @@ Use Capture when the user asks to create or add project todos.
 1. Read the current lists and relevant incomplete tasks. Confirm the target project from explicit context or live project evidence.
 2. Check for duplicates by outcome, project, and link. Update an existing matching task only when the request authorizes it.
 3. Choose a canonical list only when the project mapping is clear. For an ambiguous destination, propose the list and wait for the user's decision.
-4. Normalize the title and Notes using the shared conventions. Keep speculative work out and leave deadlines unset unless the user provides a real deadline and approves its exact write.
+4. Read every linked source, then normalize the title and Notes using the shared conventions. Use a detailed “verb + result” title based on the source content, preserving the ticket ID and primary outcome when available. Keep speculative work out and leave deadlines unset unless the user provides a real deadline and approves its exact write.
 5. For an explicitly authorized create request, write the safe in-scope tasks and read them back. Otherwise provide an exact proposal without writing.
 
 Capture is for project todos. Handle an ordinary one-off reminder directly unless the user explicitly asks to apply this workflow.

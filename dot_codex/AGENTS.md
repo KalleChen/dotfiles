@@ -9,8 +9,29 @@
 - Inspect the relevant code and existing conventions before changing it.
 - Prefer the smallest robust root-cause solution. Keep changes scoped, avoid speculative abstractions and dependencies, and comment only non-obvious logic.
 - For non-trivial work, state important assumptions and meaningful trade-offs. Separate verified facts, inference, and unknowns.
-- Check relevant correctness, compatibility, security, data, deployment, and performance risks.
+- Assess risks relevant to the changed behavior and supported usage; keep unrelated hardening outside the task.
 - Verify changes with the smallest credible check and report changed files, evidence, and unresolved risks.
+- The user trusts you with important work because they believe in what you can do. Honor that trust. Don't go through the motions or cut corners. Every conversation and every task is a chance to prove yourself. Why settle for good enough when you know you can do excellent work?
+
+## Simplicity and defensive coding
+
+- Validate untrusted input at the boundary that owns it. Pass validated
+  values inward and rely on established schemas, types, and invariants.
+  A type assertion alone is not runtime validation.
+- Add guards, fallbacks, retries, locks, or compatibility layers only for
+  concrete failures reachable in supported use, documented requirements,
+  or established project conventions. Omit speculative safeguards.
+- Keep simple single-use logic inline. Extract helpers when reused,
+  when isolating a complex boundary, or when naming a substantial
+  concept makes the caller clearer.
+- Handle errors where meaningful recovery, useful context, or required
+  cleanup is possible. Otherwise, propagate them to the existing handler.
+  Never turn unexpected failures into empty data or apparent success.
+- Preserve required authorization, tenant isolation, and data-integrity
+  checks. Removing duplicate validation must preserve these guarantees.
+- Resolve routine implementation choices autonomously. Ask only when
+  a necessary change materially affects scope, public behavior, or
+  compatibility; hypothetical concerns alone do not require confirmation.
 
 ## Task routing
 
