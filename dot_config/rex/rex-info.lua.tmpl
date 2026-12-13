@@ -56,26 +56,21 @@ local RATIO = 0.7
 
 local TERMINAL = "com.superlogical.terminal"
 
--- Rex runs commands with its own environment, which skips ~/.zshrc. Common
--- user bin dirs are prepended so an `npm link`ed binary, git, gh, rex-nvim
--- and `node` are found, including node from version managers (volta, mise,
--- asdf, fnm). With nvm, set REX_INFO_BIN above to an absolute path, or add
--- nvm's current bin directory here. `/usr/sbin` comes last: macOS keeps lsof
--- there (the processes section), and Rex's own PATH may lack it.
-local home = os.getenv("HOME") or ""
-local EXTRA_PATH = {
-{{ with lookPath "node" }}  {{ dir . | quote }},
-{{ end }}  home .. "/.local/bin",
-  home .. "/.npm-global/bin",
-  home .. "/.n/bin",
-  home .. "/.volta/bin",
-  home .. "/.local/share/mise/shims",
-  home .. "/.asdf/shims",
-  home .. "/.local/state/fnm_multishells/default/bin",
-  "/opt/homebrew/bin",
-  "/usr/local/bin",
-  "/usr/sbin",
-}
+-- The split starts on the session host, which may have a different home and
+-- Node version from the Rex client that evaluated this Lua action.
+local panel_launcher = [=[
+export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.n/bin:$HOME/.volta/bin:$HOME/.local/share/mise/shims:$HOME/.asdf/shims:$HOME/.local/state/fnm_multishells/default/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:$PATH"
+if ! command -v "$1" >/dev/null || ! command -v node >/dev/null; then
+  nvm_script="${NVM_DIR:-$HOME/.nvm}/nvm.sh"
+  if [ -s "$nvm_script" ]; then
+    . "$nvm_script" --no-use
+    nvm use --silent default >/dev/null || exit 1
+  fi
+fi
+exec "$@"
+]=]
+
+local EXTRA_PATH = { "/opt/homebrew/bin", "/usr/local/bin", "/usr/sbin" }
 
 local function search_path()
   return table.concat(EXTRA_PATH, ":") .. ":" .. (os.getenv("PATH") or "/usr/bin:/bin")
@@ -183,8 +178,7 @@ local function open_panel(ctx, root)
       flavor  = "com.superlogical.terminal.shell",
       label   = LABEL,
       options = {
-        -- env sets PATH for rex-info itself, since a terminal block starts with Rex's environment.
-        command = { "/usr/bin/env", "PATH=" .. search_path(), REX_INFO_BIN, "ui", "-C", root },
+        command = { "/bin/sh", "-c", panel_launcher, "rex-info-launch", REX_INFO_BIN, "ui", "-C", root },
         cwd     = root,
       },
     },
