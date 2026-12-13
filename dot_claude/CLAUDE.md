@@ -35,8 +35,7 @@
 - Keep secrets, credentials, auth files, and sensitive runtime data out of repositories, logs, and memory.
 - Commit or push only when explicitly requested. Use a conventional prefix such as `feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`, or `perf:` and a meaningful summary.
 
-## Persistent Obsidian memory
+## Obsidian notes
 
-- Use `~/Documents/Codex` as the user-readable cross-project memory vault. At the start of important work, read its `AGENTS.md` for the folder structure and update rules.
-- Record durable decisions, project context, recurring workflows, and open loops in the relevant existing files. Keep facts separate from assumptions and exclude secrets.
-- Before ending important work, perform a memory closeout, report changed memory files, and put follow-ups in `TODO.md` or `agent/open-loops.md` when appropriate.
+- Consult `~/Documents/Codex` when a task needs earlier project decisions.
+- Write to the vault only when the user requests a note or handoff there. Follow the vault's `AGENTS.md` for those edits.
