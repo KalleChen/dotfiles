@@ -60,6 +60,8 @@ brew "tree-sitter-cli"
 brew "uv"
 # Internet file retriever
 brew "wget"
+# Manage Git worktrees for Rex
+brew "worktrunk"
 # Android SDK component
 cask "android-platform-tools"
 # Tools for building Android applications

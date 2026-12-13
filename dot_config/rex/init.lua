@@ -37,3 +37,13 @@ require("rexdiff")
 rex.bind("ctrl+a>[", "pane.copy_mode.enter")
 
 require("rexweb").setup{}
+
+require("rex-worktrunk").setup{
+  group = "tab",
+  layout = function(label, path)
+    local shell = "com.superlogical.terminal.shell"
+    return rex.layout.horizontal(0.65,
+      rex.layout.block{ flavor = shell, options = { cwd = path, command = { "codex" } } },
+      rex.layout.block{ flavor = shell, options = { cwd = path } })
+  end,
+}
