@@ -121,3 +121,4 @@ cask "tradingview"
 # Wine wrapper built with SwiftUI
 cask "whisky"
 npm "corepack"
+npm "rex-info"

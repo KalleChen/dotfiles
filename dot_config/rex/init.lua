@@ -47,3 +47,6 @@ require("rex-worktrunk").setup{
       rex.layout.block{ flavor = shell, options = { cwd = path } })
   end,
 }
+
+require("rex-info")
+rex.bind("ctrl+a>i", "rex_info_toggle")
