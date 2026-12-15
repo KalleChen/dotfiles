@@ -38,15 +38,84 @@ rex.bind("ctrl+a>[", "pane.copy_mode.enter")
 
 require("rexweb").setup{}
 
+local function worktree_agent(path, worktree)
+  -- Linked worktrees can live outside the main checkout's directory.
+  local root = os.getenv("HOME") .. "/Develop/bebit/"
+  if (worktree.main or path):sub(1, #root) == root then return "claude" end
+
+  local origin = rex.exec({ "git", "-C", path, "remote", "get-url", "origin" }, { timeout = 3 })
+  if origin and origin.ok and origin.stdout:lower():find("[:/]bebit%-tech/") then return "claude" end
+  return "codex"
+end
+
 require("rex-worktrunk").setup{
   group = "tab",
-  layout = function(label, path)
+  base = false,
+  script = "~/.config/rex/worktree-picker.sh",
+  layout = function(_, path, worktree)
     local shell = "com.superlogical.terminal.shell"
     return rex.layout.horizontal(0.65,
-      rex.layout.block{ flavor = shell, options = { cwd = path, command = { "codex" } } },
+      rex.layout.block{ flavor = shell, options = { cwd = path, command = { worktree_agent(path, worktree) } } },
       rex.layout.block{ flavor = shell, options = { cwd = path } })
   end,
 }
 
+rex.bind("ctrl+a>g", "worktree")
+rex.bind("ctrl+a>shift+g", "worktree_remove")
+
 require("rex-info")
 rex.bind("ctrl+a>i", "rex_info_toggle")
+
+local function focused_cwd(ctx)
+  local proc = assert(rex.block.call("com.superlogical.terminal", "process", { block_id = ctx.block_id }))
+  local cwd = (proc.foreground or {}).cwd or (proc.child or {}).cwd
+  if not cwd or cwd == "" then error("Cannot determine the focused pane's directory", 0) end
+  return cwd
+end
+
+rex.action{
+  name = "worktree_scratch",
+  title = "Create scratch worktree",
+  category = "Worktree",
+  run = function(ctx)
+    return assert(rex.session.new_layer{
+      bounds = { 0.15, 0.1, 0.7, 0.8 },
+      focus = true,
+      layout = rex.layout.block{
+        flavor = "com.superlogical.terminal.shell",
+        label = "New worktree",
+        options = {
+          cwd = focused_cwd(ctx),
+          command = { "/bin/sh", "-c", [[
+            id=$(uuidgen) || exit 1
+            exec "$HOME/.config/rex/worktree-picker.sh" switch "scratch-${id%%-*}"
+          ]] },
+        },
+      },
+    })
+  end,
+}
+rex.bind("ctrl+a>n", "worktree_scratch")
+
+rex.action{
+  name = "github_pr_review",
+  title = "Review current worktree PR",
+  category = "GitHub",
+  run = function(ctx)
+    local cwd = focused_cwd(ctx)
+    local result = assert(rex.exec({ "/bin/zsh", "-lc", "gh pr view --json number --jq .number" },
+      { cwd = cwd, timeout = 15 }))
+    if not result.ok then error(result.stderr, 0) end
+    local number = assert(result.stdout:match("^%s*(%d+)%s*$"), "Expected a PR number from gh")
+    return assert(rex.session.new_layer{
+      bounds = { 0.04, 0.04, 0.92, 0.92 },
+      focus = true,
+      layout = rex.layout.block{
+        flavor = "com.superlogical.terminal.shell",
+        label = "PR #" .. number,
+        options = { cwd = cwd, command = { "gh", "pr-review", number } },
+      },
+    })
+  end,
+}
+rex.bind("ctrl+a>p", "github_pr_review")
