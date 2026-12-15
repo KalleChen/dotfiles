@@ -101,21 +101,34 @@ rex.action{
   name = "github_pr_review",
   title = "Review current worktree PR",
   category = "GitHub",
-  run = function(ctx)
+  args = { placement = "string?" },
+  run = function(ctx, args)
     local cwd = focused_cwd(ctx)
     local result = assert(rex.exec({ "/bin/zsh", "-lc", "gh pr view --json number --jq .number" },
       { cwd = cwd, timeout = 15 }))
     if not result.ok then error(result.stderr, 0) end
     local number = assert(result.stdout:match("^%s*(%d+)%s*$"), "Expected a PR number from gh")
-    return assert(rex.session.new_layer{
-      bounds = { 0.04, 0.04, 0.92, 0.92 },
+    local review = rex.layout.block{
+      flavor = "com.superlogical.terminal.shell",
+      label = "PR #" .. number,
+      options = { cwd = cwd, command = { "gh", "pr-review", number } },
+    }
+    if args.placement == "overlay" then
+      return assert(rex.session.new_layer{
+        bounds = { 0.04, 0.04, 0.92, 0.92 },
+        focus = true,
+        layout = review,
+      })
+    end
+    return assert(rex.session.new_split{
+      anchor_id = ctx.block_id,
+      direction = "horizontal",
+      side = "after",
+      ratio = 0.5,
       focus = true,
-      layout = rex.layout.block{
-        flavor = "com.superlogical.terminal.shell",
-        label = "PR #" .. number,
-        options = { cwd = cwd, command = { "gh", "pr-review", number } },
-      },
+      layout = review,
     })
   end,
 }
 rex.bind("ctrl+a>p", "github_pr_review")
+rex.bind("ctrl+a>shift+p", "github_pr_review", { placement = "overlay" })
