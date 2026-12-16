@@ -1,3 +1,13 @@
+rex.set("resume.trust.codex.detect", true)
+-- Rex 1.0.1 matches the versioned executable reported by Homebrew Codex.
+local brew_codex = rex.exec({ "/bin/realpath", "/opt/homebrew/bin/codex" }, { timeout = 2 })
+if brew_codex and brew_codex.ok then
+  local path = brew_codex.stdout:match("^(/opt/homebrew/Caskroom/codex/[%w.%-]+/bin/codex)%s*$")
+  if path then
+    rex.set("resume.trust.codex.command", { { "codex", path }, "resume", rex.match.uuid })
+  end
+end
+
 rex.bind("ctrl+a>r", "client.config.reload")
 rex.bind("ctrl+a>ctrl+a", "pane.send_key", { key = "ctrl+a" })
 
@@ -34,7 +44,36 @@ rex.bind("alt+right", "client.tab.next")
 rex.bind("ctrl+a>ctrl+h", "client.tab.previous")
 rex.bind("ctrl+a>ctrl+l", "client.tab.next")
 require("rexdiff")
+rex.bind("ctrl+a>d", "rexdiff_toggle")
 rex.bind("ctrl+a>[", "pane.copy_mode.enter")
+
+rex.action{
+  name = "search_rex_shortcuts",
+  title = "Search Rex shortcuts",
+  category = "Rex",
+  run = function()
+    return assert(rex.session.new_layer{
+      bounds = { 0.13, 0.12, 0.74, 0.76 },
+      focus = true,
+      layout = rex.layout.block{
+        flavor = "com.superlogical.terminal.shell",
+        label = "Rex shortcuts",
+        options = {
+          command = { "/bin/sh", "-c", [[
+            rex keymap --json | jq -r '
+              .bindings | sort_by(.mode, .keys)[] |
+              ((if .mode then .mode + "/" else "" end) + (.keys | join(" "))) + "\t" +
+              (.action | gsub("[._]"; " ")) +
+              (if .args then " · " + (.args | map(tostring) | join(", ")) else "" end)
+            ' | fzf --layout=reverse --tabstop=20 --prompt='Rex shortcuts > ' \
+                --header='Search config bindings  ·  Enter / Esc to close' >/dev/null
+          ]] },
+        },
+      },
+    })
+  end,
+}
+rex.bind("ctrl+a>shift+/", "search_rex_shortcuts")
 
 require("rexweb").setup{}
 
