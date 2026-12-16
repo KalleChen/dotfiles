@@ -73,8 +73,5 @@
 
 ## Rex tab naming
 
-- On the first clear task in a Rex tab, the main agent should name the tab once. Use 2–6 plain English words describing the work, such as `Fix duplicate orders` or `Review checkout flow`. Omit PR numbers, ticket IDs, branch names and sensitive details unless the user explicitly requests them.
-- Only the top-left pane of the tiled layout may auto-name the tab. Review helpers, subagents, overlays and other panes must leave it alone. Never auto-rename a session or pane.
-- Verify your own full session, window and block IDs from Rex. If pane identity is uncertain, use only a unique match of your current conversation ID to a chosen `program_resume_records` entry via `rex block call -s "$sid" -b "$bid" program_resume_records`. Never infer ownership from focus, a shared working directory or an ambiguous inherited `REX_BLOCK`.
-- Immediately before renaming, use `rex window inspect -s "$sid" "$wid" --json`. In the tiled layer follow `layout.split.before` recursively to the first leaf and require its `block_id` to match yours. Only replace `Window <last 8 characters of wid>` or a generated `scratch-XXXXXXXX` with eight hex digits. Preserve all other labels, including on resume.
-- Run `rex window rename -s "$sid" "$wid" "$title"` with the verified IDs. If unsure, unavailable or blocked, skip naming and continue the task.
+- When the Rex prompt hook requests a name, the main agent should run the supplied `~/.config/rex/name-tab` command once for the first clear task. Use its exact conversation ID and replace the example with 2–6 plain English words (letters and spaces only), such as `Review checkout flow`. Omit PR numbers, ticket IDs, branch names and sensitive details.
+- Only the top-left tiled pane can name a generated tab. Helpers and subagents must skip naming. Never auto-rename sessions or panes, bypass the helper, or target a tab by focus. If the helper is unavailable or declines, continue the task silently.

@@ -1,0 +1,111 @@
+#!/usr/bin/python3 -I
+"""Offer a Rex tab name to the owning agent and recheck ownership before writing."""
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+
+REX = "/opt/homebrew/bin/rex"
+
+
+def rex(*args):
+    return json.loads(subprocess.check_output(
+        [REX, "--autostart=false", "--timeout", "1s", *args],
+        stderr=subprocess.DEVNULL, timeout=2))
+
+
+def primary(window):
+    label = window["label"]
+    if label != "Window " + window["window_id"][-8:] and not re.fullmatch(
+            r"scratch-[0-9a-fA-F]{8}", label):
+        return None
+    for layer in window["layers"]:
+        if layer["kind"] == "tiled":
+            node = layer["layout"]
+            while "split" in node:
+                node = node["split"]["before"]
+            return node.get("block_id")
+
+
+def owns(sid, bid, conversation):
+    data = rex("block", "call", "-s", sid, "-b", bid, "program_resume_records")
+    for record in data.get("records") or []:
+        cmd = record.get("command") or []
+        if record.get("chosen") and len(cmd) >= 3 and cmd[2] == conversation:
+            return (os.path.basename(cmd[0]), cmd[1]) in (
+                ("codex", "resume"), ("claude", "--resume"))
+    return False
+
+
+def owner(conversation, hook):
+    # A shared Codex daemon can inherit another pane's REX_BLOCK.
+    found = None
+    for session in rex("ls", "--json")["sessions"]:
+        sid = session["session_id"]
+        if hook:
+            # Only look at unnamed tabs on the prompt path.
+            for w in rex("session", "inspect", sid, "--json")["windows"]:
+                bid = primary(w)
+                if bid and owns(sid, bid, conversation):
+                    return sid, w["window_id"], bid
+        else:
+            # Before writing, require a unique match across all terminal panes.
+            for b in rex("block", "ls", "-s", sid, "--json")["blocks"]:
+                if b["creator_name"] != "com.superlogical.terminal":
+                    continue
+                if owns(sid, b["block_id"], conversation):
+                    if found:
+                        return None
+                    found = sid, b["window_id"], b["block_id"]
+    return found
+
+
+def main(args):
+    hook = args == ["hook"]
+    if hook:
+        event = json.load(sys.stdin)
+        if event.get("hook_event_name") != "UserPromptSubmit" or event.get("agent_id"):
+            return
+        conversation = event.get("session_id", "")
+    elif len(args) == 2:
+        conversation, title = args
+        if os.getenv('CODEX_THREAD_ID', conversation) != conversation:
+            return
+        if len(title) > 64 or not re.fullmatch(r"[A-Za-z]+(?: [A-Za-z]+){1,5}", title):
+            sys.exit("Use 2–6 short English words without IDs or punctuation.")
+    else:
+        sys.exit("Usage: name-tab SESSION_UUID 'Short task name'")
+    if not re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", conversation):
+        return
+    if hook:
+        if owner(conversation, hook):
+            context = (
+                "If this is a clear task and you are the main agent, name this Rex tab once. "
+                "Replace the example with 2–6 short English words about the task, letters and spaces only. "
+                "Omit identifiers and private details. Run ~/.config/rex/name-tab "
+                + conversation + " 'Fix duplicate orders'. Skip if unavailable. Never rename directly.")
+            print(json.dumps({"hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit", "additionalContext": context}}))
+        return
+    with open(__file__) as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        target = owner(conversation, hook)
+        if not target:
+            return
+        sid, wid, bid = target
+        if not owns(sid, bid, conversation):
+            return
+        window = rex("window", "inspect", "-s", sid, wid, "--json")
+        if primary(window) == bid:
+            subprocess.run([REX, "--autostart=false", "window", "rename", "-s", sid, wid, title],
+                           check=True, timeout=2)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        if sys.argv[1:] != ["hook"]:
+            sys.exit("Rex tab lookup or rename failed. Leave the existing name in place.")
