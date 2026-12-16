@@ -3,9 +3,11 @@
 import fcntl
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 REX = "/opt/homebrew/bin/rex"
 
@@ -39,48 +41,48 @@ def owns(sid, bid, conversation):
     return False
 
 
-def owner(conversation, hook):
+def owners(conversation):
     # A shared Codex daemon can inherit another pane's REX_BLOCK.
-    found = None
     for session in rex("ls", "--json")["sessions"]:
         sid = session["session_id"]
-        if hook:
-            # Only look at unnamed tabs on the prompt path.
-            for w in rex("session", "inspect", sid, "--json")["windows"]:
-                bid = primary(w)
-                if bid and owns(sid, bid, conversation):
-                    return sid, w["window_id"], bid
-        else:
-            # Before writing, require a unique match across all terminal panes.
-            for b in rex("block", "ls", "-s", sid, "--json")["blocks"]:
-                if b["creator_name"] != "com.superlogical.terminal":
-                    continue
-                if owns(sid, b["block_id"], conversation):
-                    if found:
-                        return None
-                    found = sid, b["window_id"], b["block_id"]
-    return found
+        for b in rex("block", "ls", "-s", sid, "--json")["blocks"]:
+            if b["creator_name"] == "com.superlogical.terminal" and owns(sid, b["block_id"], conversation):
+                yield sid, b["window_id"], b["block_id"]
+
+
+def eligible(matches):
+    if len(matches) != 1:
+        return False
+    sid, wid, bid = matches[0]
+    return primary(rex("window", "inspect", "-s", sid, wid, "--json")) == bid
+
+
+def valid(title):
+    return len(title) <= 64 and re.fullmatch(r"[A-Za-z]+(?: [A-Za-z]+){1,5}", title)
 
 
 def main(args):
-    hook = args == ["hook"]
-    if hook:
+    hook = None
+    if args == ["hook"]:
         event = json.load(sys.stdin)
-        if event.get("hook_event_name") != "UserPromptSubmit" or event.get("agent_id"):
+        hook = event.get("hook_event_name")
+        if hook not in ("UserPromptSubmit", "Stop") or event.get("agent_id"):
             return
         conversation = event.get("session_id", "")
     elif len(args) == 2:
         conversation, title = args
         if os.getenv('CODEX_THREAD_ID', conversation) != conversation:
             return
-        if len(title) > 64 or not re.fullmatch(r"[A-Za-z]+(?: [A-Za-z]+){1,5}", title):
+        if not valid(title):
             sys.exit("Use 2–6 short English words without IDs or punctuation.")
     else:
         sys.exit("Usage: name-tab SESSION_UUID 'Short task name'")
     if not re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", conversation):
         return
-    if hook:
-        if owner(conversation, hook):
+    if hook == "UserPromptSubmit":
+        matches = list(owners(conversation))
+        in_rex = "REX_BLOCK" in os.environ or os.getenv("TERM_PROGRAM") == "rex"
+        if eligible(matches) or (not matches and in_rex):
             context = (
                 "If this is a clear task and you are the main agent, name this Rex tab once. "
                 "Replace the example with 2–6 short English words about the task, letters and spaces only. "
@@ -89,16 +91,31 @@ def main(args):
             print(json.dumps({"hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit", "additionalContext": context}}))
         return
+    # The agent sandbox and the host hook can have different TMPDIRs.
+    temp = subprocess.check_output(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], text=True).strip()
+    pending = Path(temp) / ("rex-name-" + conversation)
     with open(__file__) as guard:
         fcntl.flock(guard, fcntl.LOCK_EX)
-        target = owner(conversation, hook)
-        if not target:
+        if not hook:
+            pending.write_text(title)
             return
-        sid, wid, bid = target
-        if not owns(sid, bid, conversation):
+        if not pending.exists():
             return
-        window = rex("window", "inspect", "-s", sid, wid, "--json")
-        if primary(window) == bid:
+        title = pending.read_text()
+        pending.unlink()
+        if not valid(title):
+            return
+        # Rex can publish the first chosen resume record just after Stop.
+        for delay in (0, 0.25, 0.75):
+            if delay:
+                time.sleep(delay)
+            matches = list(owners(conversation))
+            if matches:
+                break
+        if len(matches) != 1:
+            return
+        sid, wid, bid = matches[0]
+        if owns(sid, bid, conversation) and eligible(matches):
             subprocess.run([REX, "--autostart=false", "window", "rename", "-s", sid, wid, title],
                            check=True, timeout=2)
 
@@ -108,4 +125,4 @@ if __name__ == "__main__":
         main(sys.argv[1:])
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         if sys.argv[1:] != ["hook"]:
-            sys.exit("Rex tab lookup or rename failed. Leave the existing name in place.")
+            sys.exit("Could not stage the Rex tab name. Leave the existing name in place.")
