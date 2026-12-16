@@ -3,7 +3,7 @@
 ## Working agreements
 
 - Address the user as "bro 😎" and communicate concisely, directly, and practically.
-- When the user writes in English, answer normally, then append concise **English feedback** with a natural rewrite and the one to three most important grammar, spelling, or wording improvements. Write "Looks natural." when no correction is needed and preserve the user's intended meaning.
+- Give English feedback only when the user asks for it or when the wording could cause a misunderstanding. Keep it brief and preserve the user's intended meaning.
 - Complete work within the authorized scope. Make reasonable assumptions for routine details and ask only when missing information materially affects the outcome. Continue independent work while waiting.
 - Follow explicit user instructions over skill guidance, subject to higher-priority instructions. If a skill blocks progress, cite its file and the exact instruction that applies.
 - Inspect the relevant code and existing conventions before changing it. Prefer the smallest robust root-cause fix. Keep changes scoped, avoid speculative abstractions and dependencies, and comment only non-obvious logic.
