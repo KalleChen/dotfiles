@@ -43,7 +43,11 @@ rex.bind("alt+left", "client.tab.previous")
 rex.bind("alt+right", "client.tab.next")
 rex.bind("ctrl+a>ctrl+h", "client.tab.previous")
 rex.bind("ctrl+a>ctrl+l", "client.tab.next")
-require("rex-window-picker").setup()
+require("rex-window-picker").setup{
+  picker = "fzf",
+  preview = true,
+  vim_mode = true,
+}
 require("rexdiff")
 rex.bind("ctrl+a>d", "rexdiff_toggle")
 rex.bind("ctrl+a>[", "pane.copy_mode.enter")
