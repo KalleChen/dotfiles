@@ -44,3 +44,11 @@
 
 - For work on beBit repositories, including linked worktrees outside `~/Develop/bebit/`, first read `~/Develop/bebit/AGENTS.md` for the repository map and ticket checkout selection. This includes `beBit-tech` remotes and shared Herdr features. If the map is unavailable, say so and verify paths locally.
 - Read the relevant checkout's own instructions. Treat related repos as read-only unless the task requires changes there. Identify the repo and branch or commit behind cross-repo findings.
+
+## Rex tab naming
+
+- On the first clear task in a Rex tab, the main agent should name the tab once. Use 2–6 plain English words describing the work, such as `Fix duplicate orders` or `Review checkout flow`. Omit PR numbers, ticket IDs, branch names and sensitive details unless the user explicitly requests them.
+- Only the top-left pane of the tiled layout may auto-name the tab. Review helpers, subagents, overlays and other panes must leave it alone. Never auto-rename a session or pane.
+- Verify your own full session, window and block IDs from Rex. If pane identity is uncertain, use only a unique match of your current conversation ID to a chosen `program_resume_records` entry via `rex block call -s "$sid" -b "$bid" program_resume_records`. Never infer ownership from focus, a shared working directory or an ambiguous inherited `REX_BLOCK`.
+- Immediately before renaming, use `rex window inspect -s "$sid" "$wid" --json`. In the tiled layer follow `layout.split.before` recursively to the first leaf and require its `block_id` to match yours. Only replace `Window <last 8 characters of wid>` or a generated `scratch-XXXXXXXX` with eight hex digits. Preserve all other labels, including on resume.
+- Run `rex window rename -s "$sid" "$wid" "$title"` with the verified IDs. If unsure, unavailable or blocked, skip naming and continue the task.
