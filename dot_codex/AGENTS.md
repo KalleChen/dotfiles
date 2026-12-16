@@ -65,3 +65,8 @@
 
 - Consult `~/Documents/Codex` when a task needs earlier project decisions.
 - Write to the vault only when the user requests a note or handoff there. Follow the vault's `AGENTS.md` for those edits.
+
+## beBit projects
+
+- For work on beBit repositories, including linked worktrees outside `~/Develop/bebit/`, first read `~/Develop/bebit/AGENTS.md` for the repository map and ticket checkout selection. This includes `beBit-tech` remotes and shared Herdr features. If the map is unavailable, say so and verify paths locally.
+- Read the relevant checkout's own instructions. Treat related repos as read-only unless the task requires changes there. Identify the repo and branch or commit behind cross-repo findings.

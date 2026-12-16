@@ -9,8 +9,8 @@ opt.smartindent = true
 opt.cursorline = true
 opt.termguicolors = true
 
--- Use a remote-friendly clipboard provider inside SSH sessions.
-if vim.env.SSH_TTY or vim.env.SSH_CONNECTION or vim.env.SSH_CLIENT then
+-- Forward the clipboard to the viewing terminal in Rex and SSH sessions.
+if vim.env.REX_BLOCK or vim.env.SSH_TTY or vim.env.SSH_CONNECTION or vim.env.SSH_CLIENT then
   if vim.env.TMUX and vim.fn.executable("tmux") == 1 then
     local function copy_to_tmux(lines)
       -- Ask tmux to write its buffer to the terminal clipboard.

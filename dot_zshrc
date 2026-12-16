@@ -162,3 +162,8 @@ source ~/.global-python/bin/activate
 # rbenv
 eval "$(rbenv init - --no-rehash zsh)"
 # ================================
+
+# Track visited directories for the sesh picker.
+if command -v zoxide >/dev/null 2>&1; then
+  eval "$(zoxide init zsh)"
+fi
