@@ -4,5 +4,5 @@ url = "https://github.com/haxybaxy/rex-worktrunk"
 
 [".config/rex/rex-window-picker.lua"]
 type = "file"
-url = "https://raw.githubusercontent.com/KalleChen/rex-window-picker/dc4c96709929f1b0597a4994a646ba742a6d86cc/rex-window-picker.lua"
-checksum.sha256 = "70de5726498ef7306ae276aa4cf04e5d7032353da285df3ac9df5add80499452"
+url = "https://raw.githubusercontent.com/KalleChen/rex-window-picker/a33320eb01a26949fc1d2f335930e5342ee8a6d7/rex-window-picker.lua"
+checksum.sha256 = "7242e9989e440f2920a3f555a3679b447d0af84659ae8878af329c083c3031e5"
