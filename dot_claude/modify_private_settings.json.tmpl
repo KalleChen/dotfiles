@@ -1,1 +1,23 @@
+#!/usr/bin/python3 -I
+"""Add the sandbox and status line settings, then the shared Rex hooks."""
+import io
+import json
+import sys
+
+original = sys.stdin.read()
+config = json.loads(original) if original.strip() else {}
+before = json.dumps(config)
+config.setdefault("statusLine", {"type": "command", "command": "bash ~/.claude/statusline-command.sh"})
+sandbox = config.setdefault("sandbox", {})
+for section, key, values in (
+    (sandbox, "excludedCommands", ["gh *", "rex *"]),
+    (sandbox.setdefault("filesystem", {}), "allowWrite", ["~/.local/share/rex-codex"]),
+):
+    current = section.setdefault(key, [])
+    current.extend(v for v in values if v not in current)
+if json.dumps(config) != before:
+    original = json.dumps(config, ensure_ascii=False, indent=2) + "\n"
+# The shared script below reads the settings from stdin.
+sys.stdin = io.StringIO(original)
+
 {{ template "rex-tab/merge.py" . -}}
