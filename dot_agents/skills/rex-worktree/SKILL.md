@@ -33,6 +33,7 @@ Prefer the requested session, then the existing `bebit` session for beBit or the
 
 ```sh
 # Set agent to claude or codex. For an empty workspace use the user's shell.
+if [ "$agent" = codex ] && [ -x "$HOME/.config/rex/codex" ]; then agent="$HOME/.config/rex/codex"; fi
 opened=$(rex run -s "$sid" -c "$tree" --focus=false --json -- "$agent") || exit
 wid=$(printf '%s' "$opened" | jq -er '.window_id') || exit
 left=$(printf '%s' "$opened" | jq -er '.block_ids[0]') || exit

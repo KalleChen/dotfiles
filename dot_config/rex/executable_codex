@@ -1,0 +1,24 @@
+#!/bin/zsh -f
+set -eu
+
+# Codex reports its real executable path to Rex. Homebrew removes versioned paths on upgrade.
+brew_codex=$(/bin/realpath /opt/homebrew/bin/codex)
+if [[ ! $brew_codex =~ '^/opt/homebrew/Caskroom/codex/[0-9][A-Za-z0-9.-]*/bin/codex$' ]]; then
+  print -u2 "Unexpected Homebrew Codex path: $brew_codex"
+  exit 1
+fi
+
+package=${brew_codex:h:h}
+stable="$HOME/.local/share/rex-codex"
+/bin/mkdir -p "$stable"
+# Concurrent launches share rsync's staging directory. The lock closes on exec.
+zmodload zsh/system
+: >> "$stable/.sync"
+zsystem flock "$stable/.sync"
+# Files in different releases can share their size and timestamp.
+opts=()
+if ! /usr/bin/cmp -s "$package/codex-package.json" "$stable/codex-package.json"; then
+  opts=(-I)
+fi
+/usr/bin/rsync -a --delay-updates "${opts[@]}" "$package"/{bin,codex-path,codex-resources,codex-package.json} "$stable/"
+exec "$stable/bin/codex" "$@"

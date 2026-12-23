@@ -1,12 +1,12 @@
 rex.set("resume.trust.codex.detect", true)
--- Rex 1.0.1 matches the versioned executable reported by Homebrew Codex.
+-- Keep the current Homebrew path for sessions started before the Rex launcher.
+local codex_commands = { "codex", os.getenv("HOME") .. "/.local/share/rex-codex/bin/codex" }
 local brew_codex = rex.exec({ "/bin/realpath", "/opt/homebrew/bin/codex" }, { timeout = 2 })
 if brew_codex and brew_codex.ok then
   local path = brew_codex.stdout:match("^(/opt/homebrew/Caskroom/codex/[%w.%-]+/bin/codex)%s*$")
-  if path then
-    rex.set("resume.trust.codex.command", { { "codex", path }, "resume", rex.match.uuid })
-  end
+  if path then table.insert(codex_commands, path) end
 end
+rex.set("resume.trust.codex.command", { codex_commands, "resume", rex.match.uuid })
 
 rex.bind("ctrl+a>r", "client.config.reload")
 rex.bind("ctrl+a>ctrl+a", "pane.send_key", { key = "ctrl+a" })
@@ -89,7 +89,7 @@ local function worktree_agent(path, worktree)
 
   local origin = rex.exec({ "git", "-C", path, "remote", "get-url", "origin" }, { timeout = 3 })
   if origin and origin.ok and origin.stdout:lower():find("[:/]bebit%-tech/") then return "claude" end
-  return "codex"
+  return os.getenv("HOME") .. "/.config/rex/codex"
 end
 
 require("rex-worktrunk").setup{
@@ -141,6 +141,31 @@ rex.action{
 }
 rex.bind("ctrl+a>n", "worktree_scratch")
 
+local function review_split(ctx, layout)
+  return assert(rex.session.new_split{
+    anchor_id = ctx.block_id,
+    direction = "horizontal",
+    side = "after",
+    ratio = 0.5,
+    focus = true,
+    layout = layout,
+  })
+end
+
+rex.action{
+  name = "tuicr_worktree",
+  title = "Review local changes with tuicr",
+  category = "Worktree",
+  run = function(ctx)
+    return review_split(ctx, rex.layout.block{
+      flavor = "com.superlogical.terminal.shell",
+      label = "Local changes",
+      options = { cwd = focused_cwd(ctx), command = { "tuicr", "-w" } },
+    })
+  end,
+}
+rex.bind("ctrl+a>shift+d", "tuicr_worktree")
+
 rex.action{
   name = "github_pr_review",
   title = "Review current worktree PR",
@@ -155,7 +180,7 @@ rex.action{
     local review = rex.layout.block{
       flavor = "com.superlogical.terminal.shell",
       label = "PR #" .. number,
-      options = { cwd = cwd, command = { "gh", "pr-review", number } },
+      options = { cwd = cwd, command = { "tuicr", "pr", number } },
     }
     if args.placement == "overlay" then
       return assert(rex.session.new_layer{
@@ -164,14 +189,7 @@ rex.action{
         layout = review,
       })
     end
-    return assert(rex.session.new_split{
-      anchor_id = ctx.block_id,
-      direction = "horizontal",
-      side = "after",
-      ratio = 0.5,
-      focus = true,
-      layout = review,
-    })
+    return review_split(ctx, review)
   end,
 }
 rex.bind("ctrl+a>p", "github_pr_review")

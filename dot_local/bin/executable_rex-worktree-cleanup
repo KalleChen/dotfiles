@@ -1,0 +1,228 @@
+#!/usr/bin/python3
+"""Preview Rex worktree cleanup. Only --apply removes checkouts and posts reminders."""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+
+def git(path, *args):
+    result = subprocess.run(
+        ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", *args],
+        cwd=path, capture_output=True, check=True, timeout=60,
+    )
+    if result.stderr:  # Git can return success after skipping unreadable directories.
+        raise RuntimeError("git warning")
+    return result.stdout
+
+
+def inspect_tree(path: Path, now: datetime) -> tuple[str, str, str]:
+    head = git(path, "rev-parse", "--verify", "HEAD").decode().strip()
+    admin, common, ref = git(
+        path, "rev-parse", "--absolute-git-dir", "--path-format=absolute",
+        "--git-common-dir", "--symbolic-full-name", "HEAD",
+    ).decode().splitlines()
+    if admin == common or not ref.startswith("refs/heads/"):
+        return "keep", "primary or detached", head
+    branch = ref.removeprefix("refs/heads/")
+    if branch in ("main", "master"):
+        return "keep", "main branch", head
+
+    url = git(path, "remote", "get-url", "origin").decode().rstrip("\n")
+    origin = re.fullmatch(
+        r"(?:git@github\.com:|(?:https://|ssh://git@)github\.com/)"
+        r"([\w.-]+/[\w.-]+?)(?:\.git)?/?", url, re.ASCII | re.IGNORECASE,
+    )
+    if not origin:
+        return "keep", "unsupported origin", head
+    prs = json.loads(subprocess.run(
+        ["gh", "pr", "list", "--repo", "github.com/" + origin[1], "--head", branch,
+         "--state", "all", "--limit", "2", "--json",
+         "headRefName,headRefOid,isCrossRepository,state,mergedAt"],
+        capture_output=True, check=True, timeout=30,
+    ).stdout)
+    if not isinstance(prs, list):
+        raise ValueError("invalid PR list")
+    if not prs:
+        if path.name.startswith("scratch-") and now.timestamp() - path.stat().st_birthtime >= 7 * 86400:
+            return "remind", "scratch 7d+ without PR", head
+        return "keep", "no PR", head
+    if len(prs) != 1:
+        return "keep", "ambiguous PRs", head
+    pr = prs[0]
+    if pr["isCrossRepository"] is not False or pr["headRefName"] != branch:
+        return "keep", "different PR source", head
+    if pr["state"] != "MERGED":
+        return "keep", "PR not merged", head
+    if pr["headRefOid"] != head:
+        return "keep", "different PR tip", head
+    merged = datetime.strptime(pr["mergedAt"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    if now - merged < timedelta(hours=72):
+        return "keep", "merged under 72h ago", head
+
+    return local_status(path, Path(admin), ref, head)
+
+
+def local_status(path, admin, ref, head):
+    branch = ref.removeprefix("refs/heads/")
+    markers = ("locked", "index.lock", "HEAD.lock", "MERGE_HEAD", "CHERRY_PICK_HEAD",
+               "REVERT_HEAD", "BISECT_START", "rebase-apply", "rebase-merge", "sequencer")
+    if any((admin / name).exists() for name in markers):
+        return "keep", "locked or operation in progress", head
+    remote = git(path, "config", "--default=", "--get", f"branch.{branch}.remote")
+    merge = git(path, "config", "--default=", "--get", f"branch.{branch}.merge")
+    if (remote, merge) not in ((b"\n", b"\n"), (b"origin\n", f"{ref}\n".encode())):
+        return "keep", "different upstream", head
+    tracking = git(path, "for-each-ref", "--format=%(objectname)", "refs/remotes/origin/" + branch)
+    if tracking and tracking != f"{head}\n".encode():
+        return "keep", "different tracking tip", head
+    if git(path, "config", "--bool", "--default=false", "--get", "core.sparseCheckout") != b"false\n":
+        return "keep", "sparse checkout", head
+    entries = git(path, "ls-files", "-v", "--stage", "-z").split(b"\0")
+    if any(entry and not entry.startswith((b"H 100", b"H 120")) for entry in entries):
+        return "keep", "special index entries", head
+    if git(path, "status", "--porcelain", "-z", "-uno", "--ignore-submodules=none"):
+        return "keep", "tracked changes", head
+    if git(path, "ls-files", "--others", "-z"):
+        return "keep", "untracked or ignored files", head
+    return "eligible", "merged 72h+ and clean", head
+
+
+ROOT = Path.home() / ".worktrees"
+# Codex can run from $HOME while its resume record points to the real checkout.
+REX_DIRS = r"""
+local dirs = {}
+local function add(path)
+  if path and path ~= "" then dirs[#dirs+1] = path end
+end
+for _, s in ipairs(assert(rex.call("session.list")).sessions or {}) do
+  local sid = s.session_id
+  assert(rex.call("session.attach", {session_id=sid}))
+  for _, b in ipairs(assert(rex.call("session.list_blocks", {session_id=sid})).blocks or {}) do
+    if b.flavor:match("^com%.superlogical%.terminal%.") then
+      local function read(method)
+        return assert(rex.block.call("com.superlogical.terminal", method, {session_id=sid, block_id=b.block_id}))
+      end
+      local p = read("process")
+      add((p.foreground or {}).cwd)
+      add((p.child or {}).cwd)
+      for _, a in ipairs(p.ancestors or {}) do add(a.cwd) end
+      add(read("pwd").pwd)
+      for _, r in ipairs(read("program_resume_records").records or {}) do add(r.cwd) end
+    end
+  end
+end
+print(rex.json.encode(dirs))
+"""
+
+
+def in_use(path):
+    def rex(*args):
+        return json.loads(subprocess.check_output(
+            ["rex", "--autostart=false", *args], timeout=25, stderr=subprocess.PIPE))
+
+    sessions = rex("ls", "--json")["sessions"]
+    if sessions:
+        for session in sessions:
+            sid = session["session_id"]
+            blocks = rex("block", "ls", "-s", sid, "--json")["blocks"]
+            if blocks:
+                dirs = rex("do", "-s", sid, "-b", blocks[0]["block_id"], "-e", REX_DIRS)
+                if not dirs:
+                    raise RuntimeError("no Rex activity data")
+                for d in dirs:
+                    if d.startswith("file://"):
+                        d = unquote(urlsplit(d).path)
+                    if Path(d).is_absolute() and Path(d).resolve().is_relative_to(path):
+                        return True
+                break
+        else:
+            raise RuntimeError("no accessible Rex pane")
+
+    # Include other terminals, editors, agents and open files, not only Rex.
+    result = subprocess.run(
+        ["/usr/sbin/lsof", "-nP", "-a", "-u", str(os.getuid()), "-F0n"],
+        capture_output=True, check=True, timeout=30,
+    )
+    if result.stderr or not result.stdout:
+        raise RuntimeError("incomplete process list")
+    prefix = "n" + str(path).casefold()
+    for item in os.fsdecode(result.stdout).split("\0"):
+        if item.startswith("n/") and (item.casefold() == prefix or item.casefold().startswith(prefix + "/")):
+            return True
+    return False
+
+
+def registered(path):
+    if (path.parent.parent != ROOT or path.resolve(strict=True) != path
+            or not (path / ".git").is_file() or (path / ".git").is_symlink()):
+        raise ValueError("unexpected worktree path")
+    admin = Path(os.fsdecode(git(path, "rev-parse", "--absolute-git-dir").rstrip(b"\n")))
+    common = Path(os.fsdecode(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir").rstrip(b"\n")))
+    if admin.parent != common / "worktrees" or (admin / "gitdir").read_bytes().rstrip(b"\n") != os.fsencode(path / ".git"):
+        raise ValueError("worktree registration mismatch")
+    ref = git(path, "rev-parse", "--symbolic-full-name", "HEAD").decode().strip()
+    return common, admin, path.stat().st_ino, ref
+
+
+def check(path, apply):
+    original = registered(path)
+    state, reason, head = inspect_tree(path, datetime.now(timezone.utc))
+    if state != "eligible":
+        return state, reason
+    if registered(path) != original:
+        return "keep", "checkout changed during PR lookup"
+    if in_use(path):
+        return "keep", "active pane or open files"
+    # Recheck local files after the slower GitHub and process probes.
+    common, admin, _, ref = original
+    state, reason, _ = local_status(path, admin, ref, head)
+    if state != "eligible":
+        return state, reason
+    if registered(path) != original or git(path, "rev-parse", "HEAD").strip() != head.encode():
+        return "keep", "checkout changed during scan"
+    if not apply:
+        return "would-remove", reason
+    git(common, "worktree", "remove", "--", str(path))
+    if path.exists() or admin.exists():
+        raise RuntimeError("incomplete removal")
+    return "removed", reason
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply", action="store_true", help="remove eligible worktrees and notify")
+    apply = parser.parse_args().apply
+    print(datetime.now().astimezone().isoformat(timespec="seconds"), "apply" if apply else "preview")
+    reminders = []
+    errors = 0
+    for path in sorted(ROOT.glob("*/*")):
+        if not (path / ".git").is_file():
+            continue
+        name = str(path.relative_to(ROOT))
+        try:
+            state, reason = check(path, apply)
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+            # Never print the full command, Git remotes or credentials to the log.
+            errors += 1
+            state, reason = "skipped", type(exc).__name__
+            if isinstance(exc, subprocess.SubprocessError):
+                reason += " " + exc.cmd[0]
+            elif isinstance(exc, RuntimeError):
+                reason += " " + str(exc)
+        print(state, repr(name), "-", reason, flush=True)
+        if state == "remind":
+            reminders.append(name)
+    if apply and reminders:
+        subprocess.run(["/usr/bin/osascript", "-e", 'on run argv\n display notification (item 1 of argv) with title "Rex · 超過 7 天仍無 PR，已保留"\nend run',
+                        "--", ", ".join(reminders)], timeout=15, check=True)
+    return int(errors != 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

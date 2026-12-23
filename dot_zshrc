@@ -36,6 +36,9 @@ alias lg="lazygit"
 alias la="ls -a"
 alias dot="chezmoi"
 alias vim="nvim"
+if [[ -o interactive && -n ${REX_BLOCK:-} && -x ~/.config/rex/codex ]]; then
+  alias codex='~/.config/rex/codex'
+fi
 alias chat="cd ~/codex-chat && codex"
 
 # Git aliases (oh-my-zsh style)
