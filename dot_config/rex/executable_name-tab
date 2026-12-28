@@ -10,6 +10,27 @@ import sys
 import time
 
 REX = "/opt/homebrew/bin/rex"
+NAMES = Path.home() / ".local/share/rex-codex/tab-names"
+
+
+def open_private(path, flags):
+    # The host hook reads files that a sandboxed agent can replace.
+    return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+
+
+def report_failure(stage, error):
+    reason = type(error).__name__
+    if isinstance(error, OSError) and error.errno:
+        reason += " " + os.strerror(error.errno)
+    elif isinstance(error, subprocess.CalledProcessError):
+        reason += f" exit={error.returncode}"
+    message = f"{time.strftime('%Y-%m-%d %H:%M:%S')} rex-name-tab {stage} {reason}"
+    print(message, file=sys.stderr)
+    try:
+        with open(NAMES / "errors.log", "a", opener=open_private) as log:
+            print(message, file=log)
+    except OSError as exc:
+        print(f"Cannot write Rex naming log: {exc.strerror}", file=sys.stderr)
 
 
 def rex(*args):
@@ -91,17 +112,17 @@ def main(args):
             print(json.dumps({"hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit", "additionalContext": context}}))
         return
-    # The agent sandbox and the host hook can have different TMPDIRs.
-    temp = subprocess.check_output(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], text=True).strip()
-    pending = Path(temp) / ("rex-name-" + conversation)
+    pending = NAMES / conversation
     with open(__file__) as guard:
         fcntl.flock(guard, fcntl.LOCK_EX)
         if not hook:
-            pending.write_text(title)
+            with open(pending, "w", opener=open_private) as out:
+                out.write(title)
             return
         if not pending.exists():
             return
-        title = pending.read_text()
+        with open(pending, opener=open_private) as source:
+            title = source.read(65)
         pending.unlink()
         if not valid(title):
             return
@@ -123,6 +144,7 @@ def main(args):
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
+        report_failure("hook" if sys.argv[1:] == ["hook"] else "stage", exc)
         if sys.argv[1:] != ["hook"]:
             sys.exit("Could not stage the Rex tab name. Leave the existing name in place.")

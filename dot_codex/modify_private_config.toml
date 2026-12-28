@@ -10,6 +10,13 @@
 {{- $_ := setValueAtPath (list "plan_mode_reasoning_effort") ("\"high\"" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "approval_policy") ("\"on-request\"" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "sandbox_mode") ("\"workspace-write\"" | fromJson) $config -}}
+{{- if eq .chezmoi.os "darwin" -}}
+{{- $names := joinPath .chezmoi.homeDir ".local/share/rex-codex/tab-names" -}}
+{{- $roots := (get (get $config "sandbox_workspace_write" | default dict) "writable_roots") | default list -}}
+{{- if not (has $names $roots) -}}
+{{- $_ := setValueAtPath (list "sandbox_workspace_write" "writable_roots") (append $roots $names) $config -}}
+{{- end -}}
+{{- end -}}
 {{- $_ := setValueAtPath (list "features" "js_repl") ("false" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "features" "memories") ("true" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "features" "apps") ("true" | fromJson) $config -}}

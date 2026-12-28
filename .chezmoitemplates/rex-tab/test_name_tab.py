@@ -51,8 +51,8 @@ def merge(original):
 stop = dict(event, hook_event_name="Stop")
 title = [conversation, "Check refund flow"]
 lookup = Mock(side_effect=fake_rex)
-with TemporaryDirectory() as temp, patch.dict(main.__globals__, rex=lookup), \
-        patch("subprocess.check_output", return_value=temp + "\n") as getconf, \
+with TemporaryDirectory() as temp, patch.dict(main.__globals__, rex=lookup, NAMES=Path(temp)), \
+        patch("subprocess.check_output") as getconf, \
         patch("subprocess.run") as rename, patch("time.sleep") as sleep, \
         patch.dict(os.environ, CODEX_THREAD_ID=conversation, REX_BLOCK="other", clear=True):
     assert conversation in json.loads(prompt(event))["hookSpecificOutput"]["additionalContext"]
@@ -68,8 +68,9 @@ with TemporaryDirectory() as temp, patch.dict(main.__globals__, rex=lookup), \
     main(title)
     lookup.assert_not_called()
     rename.assert_not_called()
-    getconf.assert_called_with(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], text=True)
-    pending, = Path(temp).iterdir()
+    getconf.assert_not_called()
+    pending = Path(temp) / conversation
+    assert pending.stat().st_mode & 0o777 == 0o600
     assert pending.read_text() == title[1]
     assert not prompt(dict(stop, agent_id="helper"))
     assert pending.exists()
@@ -113,6 +114,19 @@ with TemporaryDirectory() as temp, patch.dict(main.__globals__, rex=lookup), \
         assert not prompt(stop)
         assert rename.call_args.args[0][-4:] == ["-s", "s", window["window_id"], title[1]]
     assert rename.call_count == 2
+    with patch("sys.stderr", io.StringIO()) as err:
+        main.__globals__["report_failure"]("stage", PermissionError(13, "private details"))
+    log = (Path(temp) / "errors.log").read_text()
+    assert "stage PermissionError" in log and log == err.getvalue()
+    assert "private details" not in log and title[1] not in log
+    pending.symlink_to(Path(temp) / "errors.log")
+    try:
+        main(title)
+    except OSError:
+        pass
+    else:
+        raise AssertionError("staged through a symlink")
+    assert (Path(temp) / "errors.log").read_text() == log
 
 hook = '"$HOME/.config/rex/name-tab" hook'
 existing = {"hooks": [{"type": "command", "command": "other"}]}
