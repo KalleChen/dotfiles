@@ -172,15 +172,11 @@ rex.action{
   category = "GitHub",
   args = { placement = "string?" },
   run = function(ctx, args)
-    local cwd = focused_cwd(ctx)
-    local result = assert(rex.exec({ "/bin/zsh", "-lc", "gh pr view --json number --jq .number" },
-      { cwd = cwd, timeout = 15 }))
-    if not result.ok then error(result.stderr, 0) end
-    local number = assert(result.stdout:match("^%s*(%d+)%s*$"), "Expected a PR number from gh")
+    -- The worktree lives on the session host. Resolve its PR inside the pane.
     local review = rex.layout.block{
       flavor = "com.superlogical.terminal.shell",
-      label = "PR #" .. number,
-      options = { cwd = cwd, command = { "tuicr", "pr", number } },
+      label = "PR review",
+      options = { cwd = focused_cwd(ctx), command = { "tuicr", "pr" } },
     }
     if args.placement == "overlay" then
       return assert(rex.session.new_layer{
