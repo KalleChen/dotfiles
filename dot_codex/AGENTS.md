@@ -54,6 +54,12 @@
 - Create a separate Codex task only when the user explicitly requests one. Use an isolated worktree when needed for authorized work; a branch or PR alone does not require a new task.
 - The parent reviews delegated work. Subagents do not commit, push, or change ticket status unless explicitly authorized.
 
+## PR review checkout
+
+- For a PR review or re-review, use the PR's actual source branch (`headRefName`) in the user-facing review worktree. Prefer `gh pr checkout <number>` there. Leave the branch checked out so Rex Ctrl-A p works. Use `headRefOid` to verify HEAD. Do not detach HEAD, invent a branch alias or switch back after the review. Honor explicit instructions to stay on a pinned commit or avoid checkout.
+- Prefer the current clean review workspace. If the branch is already checked out, reuse its matching worktree and identify the correct pane or path. Preserve unrelated work, uncommitted changes and divergent commits. Never force, reset or stash to make a review fit.
+- Before reviewing, verify `git branch --show-current`, `git rev-parse HEAD` and the PR selected by `gh pr view --json url,headRefName,headRefOid` without a PR argument in that directory. The branch, SHA and PR URL must match the requested PR. If checkout or lookup is unsafe or ambiguous, explain the limitation and use the explicit PR diff for read-only review. Do not claim Ctrl-A p works in a different pane.
+
 ## Safety and publishing
 
 - Start external-system investigation read-only. Before requesting approval for a material external write, complete authorized preparation and present a concrete preview. Reuse explicit authorization for that exact write.

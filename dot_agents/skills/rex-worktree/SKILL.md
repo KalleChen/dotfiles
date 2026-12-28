@@ -24,7 +24,9 @@ git -C "$tree" status -sb
 ```
 
 - Use the requested name. For scratch or a new task without a branch name, run `id=$(uuidgen) && branch="scratch-${id%%-*}"`. This creates a local branch. Worktrunk chooses the path under `~/.worktrees`. Read `.path` from the JSON result and verify it against Git, including for older worktrees elsewhere.
-- The wrapper refreshes origin/develop for OmniSegment and OmniTag, uses the remote default for other beBit origins and the calling checkout for other repos. For an explicit base, verify that ref and use `wt -C "$repo" switch --create "$branch" --base "$base" --no-cd --format=json` instead. For a PR review, check the PR head SHA and use it as the starting commit in the isolated checkout. Never reset an existing branch to it.
+- The wrapper refreshes origin/develop for OmniSegment and OmniTag, uses the remote default for other beBit origins and the calling checkout for other repos. For an explicit base, verify that ref and use `wt -C "$repo" switch --create "$branch" --base "$base" --no-cd --format=json` instead.
+- For PR review workspaces, resolve the PR URL, `headRefName` and `headRefOid` first. Reuse the worktree on that exact source branch or prepare a named checkout using the verified PR head as its base. Keep the branch attached after review. Do not detach HEAD or substitute a generated scratch branch. Preserve any conflicting checkout or divergent branch.
+- In the review pane's worktree, check `git branch --show-current` and `git rev-parse HEAD` against the PR. Verify `gh pr view --json url,headRefName,headRefOid` resolves the requested PR without a selector, as required by Ctrl-A p. If it fails, report the mismatch and use the explicit PR URL for review.
 - Check the resulting branch, commit and path. If a fetch, hook or launch fails, inspect what already exists before retrying. Preserve local changes and hook approval prompts.
 
 ## Open and hand off
