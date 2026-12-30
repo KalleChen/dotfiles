@@ -1,10 +1,10 @@
 {{- /* chezmoi:modify-template */ -}}
-{{- /* Managed preferences reset on apply. Unknown/local fields survive. Changed values reserialize TOML (comments may be lost). Node/browser runtime, hashes, project trust and credentials remain local. Reminder binaries must be installed separately. */ -}}
+{{- /* Managed preferences reset on apply. Unknown/local fields survive. Changed values reserialize TOML (comments may be lost). Node/browser runtime, hashes, project trust and credentials remain local. */ -}}
 {{- $config := .chezmoi.stdin | fromToml -}}
 {{- $before := $config | toToml -}}
-{{- $_ := setValueAtPath (list "model") ("\"gpt-6.2-astra\"" | fromJson) $config -}}
+{{- $_ := setValueAtPath (list "model") ("\"gpt-6.3-astra\"" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "personality") ("\"pragmatic\"" | fromJson) $config -}}
-{{- $_ := setValueAtPath (list "model_reasoning_effort") ("\"xhigh\"" | fromJson) $config -}}
+{{- $_ := setValueAtPath (list "model_reasoning_effort") ("\"high\"" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "approvals_reviewer") ("\"guardian_subagent\"" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "service_tier") ("\"default\"" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "plan_mode_reasoning_effort") ("\"high\"" | fromJson) $config -}}
@@ -67,17 +67,19 @@
 {{- $_ := setValueAtPath (list "plugins" "apple-notes@apple-notes-mcp" "mcp_servers" "apple-notes" "tools" "get-note-content" "approval_mode") ("\"approve\"" | fromJson) $config -}}
 {{- end -}}
 {{- $_ := setValueAtPath (list "plugins" "browser@openai-bundled" "enabled") ("true" | fromJson) $config -}}
-{{- $_ := setValueAtPath (list "plugins" "mattpocock-skills@claude-plugins-official" "enabled") ("true" | fromJson) $config -}}
+{{- $_ := unset $config.plugins "mattpocock-skills@claude-plugins-official" -}}
+{{- $_ := unset $config.plugins "sites@openai-bundled" -}}
 {{- $_ := setValueAtPath (list "plugins" "ponytail@ponytail" "enabled") ("true" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "plugins" "codex-app-tools@openai-bundled" "enabled") ("true" | fromJson) $config -}}
-{{- $_ := setValueAtPath (list "plugins" "sites@openai-bundled" "enabled") ("true" | fromJson) $config -}}
+{{- $_ := setValueAtPath (list "plugins" "pstack@pstack-claude" "enabled") true $config -}}
+{{- $_ := setValueAtPath (list "hooks" "state" "pstack@pstack-claude:hooks/codex-hooks.json:session_start:0:0" "enabled") false $config -}}
 {{- $_ := setValueAtPath (list "plugins" "computer-history@openai-bundled" "enabled") ("true" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "plugins" "slack@openai-curated" "enabled") ("true" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "plugins" "unified-computer-use@openai-bundled" "enabled") ("true" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "tui" "status_line") ("[\"thread-title\", \"model-with-reasoning\", \"current-dir\", \"context-used\", \"five-hour-limit\", \"weekly-limit\", \"context-window-size\", \"used-tokens\"]" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "tui" "pet") ("\"disabled\"" | fromJson) $config -}}
 {{- if eq .chezmoi.os "darwin" -}}
-{{- $_ := setValueAtPath (list "desktop" "conversationDetailMode") ("\"STEPS_COMMANDS\"" | fromJson) $config -}}
+{{- $_ := setValueAtPath (list "desktop" "conversationDetailMode") ("\"STEPS_PROSE\"" | fromJson) $config -}}
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
 {{- $_ := setValueAtPath (list "desktop" "ambient-suggestions-enabled") ("true" | fromJson) $config -}}
@@ -87,9 +89,6 @@
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
 {{- $_ := setValueAtPath (list "desktop" "preventSleepWhileRunning") ("true" | fromJson) $config -}}
-{{- end -}}
-{{- if eq .chezmoi.os "darwin" -}}
-{{- $_ := setValueAtPath (list "desktop" "followUpQueueMode") ("\"queue\"" | fromJson) $config -}}
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
 {{- $_ := setValueAtPath (list "desktop" "dock-icon-preference") ("\"codex-system\"" | fromJson) $config -}}
@@ -119,47 +118,38 @@
 {{- $_ := setValueAtPath (list "desktop" "open-in-target-preferences" "global") ("\"fileManager\"" | fromJson) $config -}}
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
-{{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "accent") ("\"#339cff\"" | fromJson) $config -}}
+{{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "accent") ("\"#1f6feb\"" | fromJson) $config -}}
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
 {{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "contrast") ("60" | fromJson) $config -}}
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
-{{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "ink") ("\"#ffffff\"" | fromJson) $config -}}
+{{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "ink") ("\"#e6edf3\"" | fromJson) $config -}}
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
 {{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "opaqueWindows") ("false" | fromJson) $config -}}
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
-{{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "surface") ("\"#181818\"" | fromJson) $config -}}
+{{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "surface") ("\"#0d1117\"" | fromJson) $config -}}
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
-{{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "fonts" "code") ("\"\\\"MesloLGM Nerd Font Mono\\\", Menlo, monospace\"" | fromJson) $config -}}
+{{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "semanticColors" "diffAdded") ("\"#3fb950\"" | fromJson) $config -}}
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
-{{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "semanticColors" "diffAdded") ("\"#40c977\"" | fromJson) $config -}}
-{{- end -}}
-{{- if eq .chezmoi.os "darwin" -}}
-{{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "semanticColors" "diffRemoved") ("\"#fa423e\"" | fromJson) $config -}}
+{{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "semanticColors" "diffRemoved") ("\"#f85149\"" | fromJson) $config -}}
 {{- end -}}
 {{- if eq .chezmoi.os "darwin" -}}
 {{- $_ := setValueAtPath (list "desktop" "appearanceDarkChromeTheme" "semanticColors" "skill") ("\"#ad7bf9\"" | fromJson) $config -}}
 {{- end -}}
-{{- $_ := setValueAtPath (list "mcp_servers" "notion" "url") ("\"https://mcp.notion.com/mcp\"" | fromJson) $config -}}
-{{- $_ := setValueAtPath (list "mcp_servers" "notion" "tools" "notion-update-page" "approval_mode") ("\"approve\"" | fromJson) $config -}}
+{{- with (get $config "mcp_servers") -}}
+{{- $_ := unset . "apple-reminders" -}}
+{{- with (get . "notion") -}}
+{{- $_ := set . "enabled" false -}}
+{{- end -}}
+{{- end -}}
 {{- $_ := setValueAtPath (list "mcp_servers" "openaiDeveloperDocs" "url") ("\"https://developers.openai.com/mcp\"" | fromJson) $config -}}
-{{- if eq .chezmoi.os "darwin" -}}
-{{- $_ := setValueAtPath (list "mcp_servers" "apple-reminders" "command") ("\"/Users/kallechen/.nvm/versions/node/v24.13.1/bin/node\"" | replace "/Users/kallechen" .chezmoi.homeDir | fromJson) $config -}}
-{{- end -}}
-{{- if eq .chezmoi.os "darwin" -}}
-{{- $_ := setValueAtPath (list "mcp_servers" "apple-reminders" "args") ("[\"/Users/kallechen/.local/share/codex/mcp-server-apple-events/v1.4.0/bin/run.cjs\"]" | replace "/Users/kallechen" .chezmoi.homeDir | fromJson) $config -}}
-{{- end -}}
-{{- if eq .chezmoi.os "darwin" -}}
-{{- $_ := setValueAtPath (list "mcp_servers" "apple-reminders" "enabled_tools") ("[\"reminders_tasks\", \"reminders_lists\", \"reminders_subtasks\"]" | fromJson) $config -}}
-{{- end -}}
-{{- if eq .chezmoi.os "darwin" -}}
-{{- $_ := setValueAtPath (list "mcp_servers" "apple-reminders" "default_tools_approval_mode") ("\"prompt\"" | fromJson) $config -}}
-{{- end -}}
+{{- $_ := setValueAtPath (list "marketplaces" "pstack-claude" "source") "https://github.com/michael-denyer/pstack-claude.git" $config -}}
+{{- $_ := setValueAtPath (list "marketplaces" "pstack-claude" "source_type") "git" $config -}}
 {{- $_ := setValueAtPath (list "marketplaces" "ponytail" "source") ("\"https://github.com/DietrichGebert/ponytail.git\"" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "marketplaces" "ponytail" "source_type") ("\"git\"" | fromJson) $config -}}
 {{- $_ := setValueAtPath (list "marketplaces" "apple-notes-mcp" "source") ("\"https://github.com/sweetrb/apple-notes-mcP.git\"" | fromJson) $config -}}

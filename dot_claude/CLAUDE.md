@@ -38,6 +38,7 @@
 
 - Investigate external systems read-only. Prepare and preview material external changes before asking for authorization when it is needed. Reuse authorization already given for the exact change.
 - On macOS, verify GitHub CLI authentication in a shell with Keychain access before re-authenticating.
+- `gh` and `rex` commands run outside the sandbox (`sandbox.excludedCommands`). Never pass `allowed_domains` or `dangerouslyDisableSandbox` for them.
 - Keep secrets, credentials, auth files, and sensitive runtime data out of repositories, logs, and memory.
 - Commit or push only when explicitly requested. Use a conventional prefix such as `feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`, or `perf:` and a meaningful summary.
 

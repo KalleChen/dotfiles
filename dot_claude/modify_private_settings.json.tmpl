@@ -8,6 +8,38 @@ original = sys.stdin.read()
 config = json.loads(original) if original.strip() else {}
 before = json.dumps(config)
 config.setdefault("statusLine", {"type": "command", "command": "bash ~/.claude/statusline-command.sh"})
+plugins = config.setdefault("enabledPlugins", {})
+plugins.pop("pstack@cursor-plugins", None)
+plugins.pop("mattpocock-skills@claude-plugins-official", None)
+for plugin, marketplace, repo in (
+    ("ponytail", "ponytail", "DietrichGebert/ponytail"),
+    ("pstack", "pstack-claude", "michael-denyer/pstack-claude"),
+):
+    config.setdefault("extraKnownMarketplaces", {}).setdefault(marketplace, {"source": {"source": "github", "repo": repo}})
+    plugins[f"{plugin}@{marketplace}"] = True
+config.setdefault("env", {})["PSTACK_SESSION_HOOK"] = "off"
+# Claude requires exact names for user-only skills, including on first install.
+for skill in """
+architect arena automate-me babysit benchmark-checklist blast-radius bro correct
+create-formal-verification-skill create-verification-skill deslop figure-it-out fix-ci
+fix-merge-conflicts get-pr-comments how in-your-own-words interrogate ketchup ketchup-video
+maintain-formal-verification-skill maintain-verification-skill make-pr-easy-to-review
+no-comments no-prose poteto-help poteto-mode principle-attack-the-premise
+principle-boundary-discipline principle-build-the-lever principle-encode-lessons-in-structure
+principle-exhaust-the-design-space principle-experience-first principle-explain-the-number
+principle-fix-root-causes principle-foundational-thinking principle-guard-the-context-window
+principle-laziness-protocol principle-make-operations-idempotent
+principle-migrate-callers-then-delete-legacy-apis principle-minimize-reader-load
+principle-model-the-domain principle-never-block-on-the-human
+principle-outcome-oriented-execution principle-prove-it-works
+principle-redesign-from-first-principles principle-separate-before-serializing-shared-state
+principle-sequence-verifiable-units principle-subtract-before-you-add
+principle-test-behavior-not-implementation principle-type-system-discipline recall reflect
+reframe setup-pstack sharpen show-me-your-work statechart swarm tdd teach technical-writing
+thermo-nuclear-code-quality-review thermo-nuclear-review thermos typescript-best-practices
+unslop what-did-i-get-done why
+""".split():
+    config.setdefault("skillOverrides", {})[f"pstack:{skill}"] = "user-invocable-only"
 sandbox = config.setdefault("sandbox", {})
 for section, key, values in (
     (sandbox, "excludedCommands", ["gh *", "rex *"]),

@@ -31,6 +31,7 @@
 
 ## Task routing
 
+- Use pstack only when the user explicitly requests it or invokes a `$pstack:...` skill. Within that workflow, follow its references to other pstack skills.
 - Keep the current Codex task as the control room. It owns scope, user decisions, final review, verification, and status.
 - Work on one ticket at a time unless the user explicitly requests parallel work.
 - The current agent handles implementation and verification directly by default.
