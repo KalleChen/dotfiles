@@ -46,7 +46,9 @@ rex.bind("ctrl+a>ctrl+l", "client.tab.next")
 require("rex-window-picker").setup{
   picker = "fzf",
   preview = true,
+  git_preview = true,
   vim_mode = true,
+  worktree_action = "worktree_scratch",
 }
 require("rexdiff")
 rex.bind("ctrl+a>d", "rexdiff_toggle")
@@ -130,10 +132,8 @@ rex.action{
         label = "New worktree",
         options = {
           cwd = focused_cwd(ctx),
-          command = { "/bin/sh", "-c", [[
-            id=$(uuidgen) || exit 1
-            exec "$HOME/.config/rex/worktree-picker.sh" switch "scratch-${id%%-*}"
-          ]] },
+          command = { os.getenv("HOME") .. "/.config/rex/worktree-picker.sh",
+            "detached", ctx.session_id, ctx.block_id },
         },
       },
     })

@@ -3,10 +3,11 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>local.rex-worktree-cleanup</string>
+  <string>local.wtdeck-cleanup</string>
   <key>ProgramArguments</key>
   <array>
-    <string>{{ .chezmoi.homeDir }}/.local/bin/rex-worktree-cleanup</string>
+    <string>{{ .chezmoi.homeDir }}/.local/bin/wtdeck</string>
+    <string>cleanup</string>
     <string>--apply</string>
   </array>
   <key>EnvironmentVariables</key>
@@ -25,8 +26,8 @@
   </dict>
   <key>Umask</key><integer>63</integer>
   <key>StandardOutPath</key>
-  <string>{{ .chezmoi.homeDir }}/Library/Logs/rex-worktree-cleanup.log</string>
+  <string>{{ .chezmoi.homeDir }}/Library/Logs/wtdeck-cleanup.log</string>
   <key>StandardErrorPath</key>
-  <string>{{ .chezmoi.homeDir }}/Library/Logs/rex-worktree-cleanup.log</string>
+  <string>{{ .chezmoi.homeDir }}/Library/Logs/wtdeck-cleanup.log</string>
 </dict>
 </plist>

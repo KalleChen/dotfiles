@@ -10,7 +10,7 @@ case "${1:-}" in
       exit 2
     fi
     ;;
-  pick|switch) ;;
+  pick|switch|detached) ;;
   *) exec "$picker" "$@" ;;
 esac
 
@@ -23,6 +23,10 @@ case "${remote%.git}" in
   */bebit-tech/*|*:bebit-tech/*)
     base=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD || echo '^') ;;
 esac
+
+if [[ $1 == detached ]]; then
+  exec /bin/bash "$(dirname "$0")/rex-detached-worktree.sh" "$2" "$3" "$base"
+fi
 
 # Refresh only the base ref. Never change the checked-out branch or FETCH_HEAD.
 if [[ $base == origin/* ]]; then

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Preview Rex worktree cleanup. Only --apply removes checkouts and posts reminders."""
+"""Preview Rex worktree cleanup. Only --apply removes checkouts, stopped Compose resources and posts reminders."""
 import argparse
 import json
 import os
@@ -158,6 +158,97 @@ def in_use(path):
     return False
 
 
+DOCKER_SOCKET = "unix://" + str(Path.home() / ".docker/run/docker.sock")
+VOLUME_LOG = Path.home() / "Library/Logs/rex-worktree-volumes.jsonl"
+
+
+def docker(*args):
+    # Pin operations to the local socket even if the selected context changes mid-run.
+    target = ("--context", "desktop-linux") if args[0] == "context" else ("--host", DOCKER_SOCKET)
+    return subprocess.run(
+        ["/usr/local/bin/docker", *target, *args], env={"HOME": str(Path.home()), "PATH": "/usr/bin:/bin"},
+        check=True, capture_output=True, text=True, timeout=60,
+    ).stdout.splitlines()
+
+
+def inventory(kind, fields, *filters):
+    ids = docker(kind, "ls", "-q", "--no-trunc", *filters)
+    template = "[" + ",".join("{{json ." + k + "}}" for k in ("Id", *fields.split())) + "]"
+    for offset in range(0, len(ids), 64):
+        batch = ids[offset:offset+64]
+        if not all(re.fullmatch("[0-9a-f]{64}", key) for key in batch):
+            raise RuntimeError("invalid Docker ID")
+        rows = [json.loads(line) for line in docker(kind, "inspect", "--format", template, *batch)]
+        if sorted(row[0] for row in rows) != sorted(batch):
+            raise RuntimeError("incomplete Docker inventory")
+        yield from rows
+
+
+def docker_plan(path):
+    endpoint = docker("context", "inspect", "desktop-linux", "--format", "{{.Endpoints.docker.Host}}")
+    if endpoint != [DOCKER_SOCKET]:
+        raise RuntimeError("unexpected Docker endpoint")
+    prefix = "com.docker.compose."
+    projects, foreign, shared = set(), set(), set()
+    containers, networks, volumes = set(), set(), []
+    tree = Path(str(path).casefold())
+
+    def host_path(source):
+        return Path(str(Path(source.removeprefix("/host_mnt")).resolve()).casefold())
+
+    fields = "Name State.Status Config.Labels Mounts NetworkSettings.Networks HostConfig.NetworkMode"
+    for cid, name, state, labels, mounts, attached, mode in inventory("container", fields, "-a"):
+        labels = labels or {}
+        project = labels.get(prefix + "project")
+        cwd = labels.get(prefix + "project.working_dir", "")
+        configs = labels.get(prefix + "project.config_files", "").split(",")
+        if cwd != str(path):
+            # A nested Compose project may use only named volumes, without any bind mounts.
+            for entry in (cwd, *configs):
+                if entry and host_path(entry).is_relative_to(tree):
+                    return None
+            foreign.add(project)
+            shared.update(attached or {})
+            shared.add(mode)
+            for mount in mounts:
+                if mount["Type"] == "bind":
+                    bind = host_path(mount["Source"])
+                    if bind.is_relative_to(tree) or tree.is_relative_to(bind):
+                        return None
+            continue
+        if (state not in ("exited", "created") or not project or not labels.get(prefix + "service")
+                or not all(Path(c).is_absolute() and Path(c).resolve().is_relative_to(path) for c in configs)):
+            return None
+        projects.add(project)
+        containers.add(cid)
+        for mount in mounts:
+            if mount["Type"] == "volume":
+                volumes.append([name, mount["Destination"], mount["Name"]])
+    if projects & foreign:
+        return None
+    if projects:
+        for nid, name, labels, endpoints, driver, scope in inventory(
+                "network", "Name Labels Containers Driver Scope", "--filter", "label=" + prefix + "project"):
+            project = labels.get(prefix + "project")
+            if (project in projects and name == project + "_default" and labels.get(prefix + "network") == "default"
+                    and driver == "bridge" and scope == "local" and endpoints == {}
+                    and name not in shared and nid not in shared):
+                networks.add(nid)
+    return containers, networks, sorted(volumes)
+
+
+def remove_docker(path, plan):
+    containers, networks, volumes = plan
+    if volumes:
+        # Preserve the association with anonymous database volumes after their containers disappear.
+        fd = os.open(VOLUME_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "a") as log:
+            print(json.dumps(dict(time=datetime.now().isoformat(), tree=str(path), mounts=volumes)), file=log)
+    docker("container", "rm", *sorted(containers))
+    if networks:
+        docker("network", "rm", *sorted(networks))
+
+
 def registered(path):
     if (path.parent.parent != ROOT or path.resolve(strict=True) != path
             or not (path / ".git").is_file() or (path / ".git").is_symlink()):
@@ -179,15 +270,32 @@ def check(path, apply):
         return "keep", "checkout changed during PR lookup"
     if in_use(path):
         return "keep", "active pane or open files"
-    # Recheck local files after the slower GitHub and process probes.
+    plan = docker_plan(path)
+    if plan is None:
+        return "remind", "active or ambiguous Docker resources"
+    containers, networks, _ = plan
     common, admin, _, ref = original
-    state, reason, _ = local_status(path, admin, ref, head)
-    if state != "eligible":
-        return state, reason
-    if registered(path) != original or git(path, "rev-parse", "HEAD").strip() != head.encode():
-        return "keep", "checkout changed during scan"
+
+    def recheck(expected):
+        if in_use(path):
+            return "keep", "active pane or open files"
+        if docker_plan(path) != expected:
+            return "remind", "activity changed during Docker scan"
+        state, why, _ = local_status(path, admin, ref, head)
+        if state != "eligible":
+            return state, why
+        if registered(path) != original or git(path, "rev-parse", "HEAD").strip() != head.encode():
+            return "keep", "checkout changed during scan"
+
+    if blocked := recheck(plan):
+        return blocked
+    reason = f"merged 72h+ and clean, containers={len(containers)}, networks={len(networks)}"
     if not apply:
         return "would-remove", reason
+    if containers:
+        remove_docker(path, plan)
+        if blocked := recheck((set(), set(), [])):
+            return blocked
     git(common, "worktree", "remove", "--", str(path))
     if path.exists() or admin.exists():
         raise RuntimeError("incomplete removal")
@@ -217,9 +325,9 @@ def main():
                 reason += " " + str(exc)
         print(state, repr(name), "-", reason, flush=True)
         if state == "remind":
-            reminders.append(name)
+            reminders.append(f"{name} ({reason})")
     if apply and reminders:
-        subprocess.run(["/usr/bin/osascript", "-e", 'on run argv\n display notification (item 1 of argv) with title "Rex · 超過 7 天仍無 PR，已保留"\nend run',
+        subprocess.run(["/usr/bin/osascript", "-e", 'on run argv\n display notification (item 1 of argv) with title "Rex · Worktree 已保留"\nend run',
                         "--", ", ".join(reminders)], timeout=15, check=True)
     return int(errors != 0)
 
